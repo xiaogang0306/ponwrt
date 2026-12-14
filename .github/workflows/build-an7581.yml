@@ -69,6 +69,7 @@ env:
     etherwake
     tailscale
     luci-app-tailscale-community
+    quarkdrive-webdav
     luci-app-quarkdrive-webdav
     luci-i18n-quarkdrive-webdav-zh-cn
 
@@ -231,10 +232,20 @@ jobs:
           echo "==== 目标机型 ===="
           grep -E "CONFIG_TARGET_(BOARD|SUBTARGET|PROFILE)|_DEVICE_${DEVICE}=y" .config || true
           echo "==== 选中插件落地情况 ===="
+          missing_packages=0
           for pkg in ${SELECTED_PACKAGES:-}; do
-            grep -E "CONFIG_PACKAGE_${pkg}=y" .config || echo "MISSING: $pkg"
+            if grep -E "CONFIG_PACKAGE_${pkg}=y" .config >/dev/null; then
+              grep -E "CONFIG_PACKAGE_${pkg}=y" .config
+            else
+              echo "MISSING: $pkg"
+              missing_packages=1
+            fi
           done
-          echo "==== Rust 相关（quark 后端不应触发）===="
+          if [ "$missing_packages" -ne 0 ]; then
+            echo "有插件未进入 .config，终止编译" >&2
+            exit 1
+          fi
+          echo "==== Rust 相关（quarkdrive-webdav 后端需要 rust/host）===="
           grep -E 'CONFIG_PACKAGE_rust|CONFIG_PACKAGE_.*rust' .config || true
 
       - name: Download sources
