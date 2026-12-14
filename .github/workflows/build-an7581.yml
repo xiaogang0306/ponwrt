@@ -12,7 +12,7 @@ on:
       devices:
         description: "要编译的机型（空格分隔；140G-MD 与 040G-MD 共用 nokia_xg-040g-md-ubi）"
         required: true
-        default: "unionman_ung00a nokia_xg-040g-md-ubi nokia_xg-040g-md-ubi-usb-sfp"
+        default: "unionman_ung00a nokia_xg-040g-md-ubi"
         type: string
       extra_config:
         description: "追加到 .config 的配置行（可留空，每行一个 CONFIG_xxx=y）"
@@ -86,7 +86,6 @@ jobs:
         device:
           - unionman_ung00a
           - nokia_xg-040g-md-ubi
-          - nokia_xg-040g-md-ubi-usb-sfp
 
     steps:
       - name: Checkout PonWrt fork
