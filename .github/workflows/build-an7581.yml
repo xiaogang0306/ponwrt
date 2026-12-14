@@ -35,13 +35,10 @@ env:
   TARGET_BOARD: airoha
   TARGET_SUBTARGET: an7581
 
-  # Nikki Concord 普通版（非 LightGBM）；APK 解包进 rootfs，不走 Nikki feed。
   NIKKIC_REPO: user-7392/nikki-concord
   NIKKIC_VERSION: 0.1.0-r51
   NIKKIC_APK_NAME: luci-app-nikki-concord-0.1.0-r51.apk
 
-  # 固定插件清单（按用户要求；不装 OpenList）。
-  # ksmbd-server/ksmbd-hotplug 由 ksmbd-tools 提供，kmod-fs-ksmbd 由内核模块提供。
   SELECTED_PACKAGES: >-
     luci
     luci-base
@@ -145,20 +142,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # 启用 USE_RUST_TOOLCHAIN 后，Rust 包动态链接 libstd，
-          # 编译依赖由 rust-package.mk 自动追加 libstd-rust，运行时依赖需在
-          # DEPENDS 中使用 RUST_PKG_DEPENDS（含 +libstd-rust）。上游 pbs05 的
-          # airoha-ponctl / airoha-pon-daemons 仍只用 RUST_ARCH_DEPENDS，
-          # 导致 defconfig 阶段因 libstd-rust 未选而丢弃这两个 PON 核心包。
           for f in feeds/pon_userspace/airoha-ponctl/Makefile \
                    feeds/pon_userspace/airoha-pon-daemons/Makefile; do
             if grep -q 'RUST_PKG_DEPENDS' "$f"; then
-              echo "already patched: $f"
+              echo "DEPENDS already patched: $f"
             else
-              sed -i 's/DEPENDS:=\$(RUST_ARCH_DEPENDS)/DEPENDS:=\$(RUST_PKG_DEPENDS)/' "$f"
-              echo "patched: $f"
+              sed -i 's/DEPENDS:=$\(RUST_ARCH_DEPENDS\)/DEPENDS:=$\(RUST_PKG_DEPENDS\)/' "$f"
+              echo "patched DEPENDS: $f"
             fi
-            grep -n '^  DEPENDS' "$f"
+            if grep -q 'RUST_PKG_BUILD_DEPENDS' "$f"; then
+              echo "PKG_BUILD_DEPENDS already patched: $f"
+            else
+              sed -i 's/^PKG_BUILD_DEPENDS:=rust\/host/PKG_BUILD_DEPENDS:=$\(RUST_PKG_BUILD_DEPENDS\)/' "$f"
+              echo "patched PKG_BUILD_DEPENDS: $f"
+            fi
+            grep -nE 'PKG_BUILD_DEPENDS|^  DEPENDS' "$f"
           done
 
       - name: Download and unpack Nikki Concord APK into rootfs
@@ -215,14 +213,11 @@ jobs:
         run: |
           set -euo pipefail
 
-          # 以 PonWrt 官方 an7581 配置为基线（已含 PON/NPU/USB 等），
-          # 再只打开当前机型；其余机型保持关闭，避免镜像混入多板 DTS。
           cp configs/an7581.config .config
 
-          # 关闭其它机型，只保留矩阵中的当前设备。
           for d in unionman_ung00a nokia_xg-040g-md-ubi nokia_xg-040g-md-ubi-usb-sfp \
                    nokia_xg-040g-tf-ubi fiberhome_an4475-g2 fiberhome_hg5382a \
-                   fiberhome_hg5585f-ct fiberhome_hg5585f-ct-usb-sfp \
+                   fiberhome_hg5382a-usb-sfp fiberhome_hg5585f-ct fiberhome_hg5585f-ct-usb-sfp \
                    fiberhome_hg5585f-cu fiberhome_hg5585f-cu-usb-sfp \
                    gemtek_xg2010g gemtek_w1700k-ubi quantum_q1000k-ubi \
                    znxt_zn504xg-d znxt_zn515xg-d nokia_valyrian; do
@@ -231,22 +226,14 @@ jobs:
             fi
           done
 
-          # 显式打开当前设备（若基线被注释）。
           sed -i "s|^# CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_${DEVICE} is not set|CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_${DEVICE}=y|" .config
 
-          # 固定插件。
           for pkg in ${SELECTED_PACKAGES:-}; do
             echo "CONFIG_PACKAGE_${pkg}=y" >> .config
           done
 
-          # Nikki Concord 以 rootfs 解包方式注入，不编译其 feed 包。
           echo "# CONFIG_PACKAGE_luci-app-nikki-concord is not set" >> .config
 
-          # PonWrt 的 airoha-ponctl / airoha-pon-daemons 是 Rust 包，官方基线
-          # 默认选中。若走 packages feed 的 rust/host（1.96.1），其
-          # download-ci-llvm=true 会因 stable 版无 CI LLVM 产物而 404 失败。
-          # 改用 OpenWrt 内置的预编译 Rust 工具链（tools/rust，1.99.1），
-          # 从 static.rust-lang.org 归档下载，host rust 不再本地编译。
           {
             echo "CONFIG_RUST_TOOLCHAINOPTS=y"
             echo "CONFIG_RUST_TOOLCHAIN_PREBUILT=y"
@@ -255,9 +242,6 @@ jobs:
             echo "# CONFIG_RUST_TOOLCHAIN_HOST is not set"
             echo "CONFIG_USE_RUST_TOOLCHAIN=y"
             echo "CONFIG_USE_RUST_PREBUILT=y"
-            # 预编译工具链下，Rust 包的编译依赖为 libstd-rust；
-            # airoha-ponctl/daemons 已改用 RUST_PKG_DEPENDS 自动拉入，
-            # 这里显式选中作为双保险（动态链接的运行时库）。
             echo "CONFIG_PACKAGE_libstd-rust=y"
           } >> .config
 
@@ -285,7 +269,6 @@ jobs:
           fi
           echo "==== Rust 工具链状态 ===="
           grep -E 'CONFIG_USE_RUST_TOOLCHAIN|CONFIG_RUST_TOOLCHAIN|CONFIG_PACKAGE_rust|CONFIG_PACKAGE_libstd-rust|CONFIG_PACKAGE_airoha-pon' .config || true
-          # 确认 airoha-ponctl 仍被选中（PonWrt 光猫 PON 管理核心）。
           for p in airoha-ponctl airoha-pond; do
             grep -E "CONFIG_PACKAGE_${p}=y" .config || { echo "MISSING: $p" >&2; exit 1; }
           done
@@ -320,16 +303,14 @@ jobs:
           echo "==== 产物目录 ${SRC} ===="
           ls -lh "$SRC" | sed -n '1,80p'
 
-          # 只收集当前机型相关的 sysupgrade/initramfs/固件与校验文件。
-          find "$SRC" -maxdepth 1 -type f \( \
-            -name "*${DEVICE}*" -o \
-            -name "sha256sums" -o \
-            -name "config.buildinfo" -o \
-            -name "feeds.buildinfo" -o \
-            -name "profiles.json" \
-          \) -exec cp -f {} out/ \
+          find "$SRC" -maxdepth 1 -type f \
+            \( -name "*${DEVICE}*" -o \
+               -name "sha256sums" -o \
+               -name "config.buildinfo" -o \
+               -name "feeds.buildinfo" -o \
+               -name "profiles.json" \
+            \) -exec cp -f {} out/ \
 
-          # 140G-MD 与 040G-MD 共用同一固件；额外生成一份别名文件名，方便识别。
           if [ "$DEVICE" = "nokia_xg-040g-md-ubi" ]; then
             for f in out/*nokia_xg-040g-md-ubi*; do
               [ -e "$f" ] || continue
