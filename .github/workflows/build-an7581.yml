@@ -141,6 +141,26 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
+      - name: Patch PON Rust packages for prebuilt toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 启用 USE_RUST_TOOLCHAIN 后，Rust 包动态链接 libstd，
+          # 编译依赖由 rust-package.mk 自动追加 libstd-rust，运行时依赖需在
+          # DEPENDS 中使用 RUST_PKG_DEPENDS（含 +libstd-rust）。上游 pbs05 的
+          # airoha-ponctl / airoha-pon-daemons 仍只用 RUST_ARCH_DEPENDS，
+          # 导致 defconfig 阶段因 libstd-rust 未选而丢弃这两个 PON 核心包。
+          for f in feeds/pon_userspace/airoha-ponctl/Makefile \
+                   feeds/pon_userspace/airoha-pon-daemons/Makefile; do
+            if grep -q 'RUST_PKG_DEPENDS' "$f"; then
+              echo "already patched: $f"
+            else
+              sed -i 's/DEPENDS:=\$(RUST_ARCH_DEPENDS)/DEPENDS:=\$(RUST_PKG_DEPENDS)/' "$f"
+              echo "patched: $f"
+            fi
+            grep -n '^  DEPENDS' "$f"
+          done
+
       - name: Download and unpack Nikki Concord APK into rootfs
         shell: bash
         env:
@@ -235,6 +255,10 @@ jobs:
             echo "# CONFIG_RUST_TOOLCHAIN_HOST is not set"
             echo "CONFIG_USE_RUST_TOOLCHAIN=y"
             echo "CONFIG_USE_RUST_PREBUILT=y"
+            # 预编译工具链下，Rust 包的编译依赖为 libstd-rust；
+            # airoha-ponctl/daemons 已改用 RUST_PKG_DEPENDS 自动拉入，
+            # 这里显式选中作为双保险（动态链接的运行时库）。
+            echo "CONFIG_PACKAGE_libstd-rust=y"
           } >> .config
 
           if [ -n "${EXTRA:-}" ]; then
