@@ -69,7 +69,6 @@ env:
     etherwake
     tailscale
     luci-app-tailscale-community
-    quarkdrive-webdav
     luci-app-quarkdrive-webdav
     luci-i18n-quarkdrive-webdav-zh-cn
 
@@ -223,6 +222,21 @@ jobs:
           # Nikki Concord 以 rootfs 解包方式注入，不编译其 feed 包。
           echo "# CONFIG_PACKAGE_luci-app-nikki-concord is not set" >> .config
 
+          # PonWrt 的 airoha-ponctl / airoha-pon-daemons 是 Rust 包，官方基线
+          # 默认选中。若走 packages feed 的 rust/host（1.96.1），其
+          # download-ci-llvm=true 会因 stable 版无 CI LLVM 产物而 404 失败。
+          # 改用 OpenWrt 内置的预编译 Rust 工具链（tools/rust，1.99.1），
+          # 从 static.rust-lang.org 归档下载，host rust 不再本地编译。
+          {
+            echo "CONFIG_RUST_TOOLCHAINOPTS=y"
+            echo "CONFIG_RUST_TOOLCHAIN_PREBUILT=y"
+            echo "# CONFIG_RUST_TOOLCHAIN_NONE is not set"
+            echo "# CONFIG_RUST_TOOLCHAIN_BUILD is not set"
+            echo "# CONFIG_RUST_TOOLCHAIN_HOST is not set"
+            echo "CONFIG_USE_RUST_TOOLCHAIN=y"
+            echo "CONFIG_USE_RUST_PREBUILT=y"
+          } >> .config
+
           if [ -n "${EXTRA:-}" ]; then
             printf '%s\n' "${EXTRA}" | tr ';' '\n' >> .config
           fi
@@ -245,8 +259,12 @@ jobs:
             echo "有插件未进入 .config，终止编译" >&2
             exit 1
           fi
-          echo "==== Rust 相关（quarkdrive-webdav 后端需要 rust/host）===="
-          grep -E 'CONFIG_PACKAGE_rust|CONFIG_PACKAGE_.*rust' .config || true
+          echo "==== Rust 工具链状态 ===="
+          grep -E 'CONFIG_USE_RUST_TOOLCHAIN|CONFIG_RUST_TOOLCHAIN|CONFIG_PACKAGE_rust|CONFIG_PACKAGE_libstd-rust|CONFIG_PACKAGE_airoha-pon' .config || true
+          # 确认 airoha-ponctl 仍被选中（PonWrt 光猫 PON 管理核心）。
+          for p in airoha-ponctl airoha-pond; do
+            grep -E "CONFIG_PACKAGE_${p}=y" .config || { echo "MISSING: $p" >&2; exit 1; }
+          done
 
       - name: Download sources
         run: make download -j"$(nproc)" || make download -j1
