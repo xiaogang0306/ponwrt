@@ -297,7 +297,17 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
+          set +e
           make -j"$(nproc)" V=s 2>&1 | tee build.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          if [ "$rc" -ne 0 ]; then
+            echo "==== BUILD FAILED (exit $rc); error context from build.log ===="
+            grep -nE "make\[[0-9]+\]: \*\*\*|Error [0-9]+|error:|FAILED|No such file|cannot find|undefined reference|fatal error" build.log | tail -40 || true
+            echo "==== tail -120 build.log ===="
+            tail -120 build.log
+            exit "$rc"
+          fi
 
       - name: Collect firmware artifacts
         shell: bash
@@ -317,7 +327,7 @@ jobs:
             -name "config.buildinfo" -o \
             -name "feeds.buildinfo" -o \
             -name "profiles.json" \
-          \) -exec cp -f {} out/ \;
+          \) -exec cp -f {} out/ \
 
           # 140G-MD 与 040G-MD 共用同一固件；额外生成一份别名文件名，方便识别。
           if [ "$DEVICE" = "nokia_xg-040g-md-ubi" ]; then
