@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - an7581-ponwrt
-  schedule:
-    # 每天 02:17（UTC+8）检查上游 PonWrt 更新
-    - cron: '17 18 * * *'
   workflow_dispatch:
     inputs:
       devices:
