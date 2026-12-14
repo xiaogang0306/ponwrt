@@ -3,7 +3,7 @@ name: Build PonWrt AN7581 (UNG00A / XG-040G-MD)
 on:
   push:
     branches:
-      - an7581-ponwrt
+      - main
   workflow_dispatch:
     inputs:
       devices:
