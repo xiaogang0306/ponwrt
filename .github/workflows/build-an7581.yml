@@ -159,6 +159,8 @@ jobs:
               echo "patched PKG_BUILD_DEPENDS: $f"
             fi
             grep -nE 'PKG_BUILD_DEPENDS|^  DEPENDS' "$f"
+            # 替换必须真正生效，否则在 defconfig 阶段才会以 MISSING 暴露
+            grep -q 'RUST_PKG_DEPENDS' "$f" || { echo "ERROR: RUST_PKG_DEPENDS not found after patch: $f" >&2; exit 1; }
           done
 
       - name: Download and unpack Nikki Concord APK into rootfs
