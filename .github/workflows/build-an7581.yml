@@ -147,7 +147,9 @@ jobs:
             if grep -q 'RUST_PKG_DEPENDS' "$f"; then
               echo "DEPENDS already patched: $f"
             else
-              sed -i 's/DEPENDS:=$\(RUST_ARCH_DEPENDS\)/DEPENDS:=$\(RUST_PKG_DEPENDS\)/' "$f"
+              # DEPENDS 行通常还带 " +kmod-..." 等后缀，不能锚定行尾；
+              # 仅替换变量名本身，保留后续依赖。
+              sed -i -E 's/DEPENDS:=\$\(RUST_ARCH_DEPENDS\)/DEPENDS:=\$(RUST_PKG_DEPENDS)/' "$f"
               echo "patched DEPENDS: $f"
             fi
             if grep -q 'RUST_PKG_BUILD_DEPENDS' "$f"; then
