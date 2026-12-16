@@ -78,6 +78,22 @@ jobs:
           ./scripts/kconfig.pl + \
             configs/an7581.config \
             configs/release.config > .config
+
+          # 只编译 UNG00A 和 Nokia XG-040G-MD（普通 UBI），其余 AN7581 机型不打包镜像。
+          SELECTED_DEVICES="unionman_ung00a nokia_xg-040g-md-ubi"
+          ALL_DEVICES="fiberhome_an4475-g2 fiberhome_hg5382a fiberhome_hg5585f-ct \
+            fiberhome_hg5585f-ct-usb-sfp fiberhome_hg5585f-cu fiberhome_hg5585f-cu-usb-sfp \
+            gemtek_xg2010g nokia_xg-040g-md-ubi nokia_xg-040g-md-ubi-usb-sfp \
+            nokia_xg-040g-tf-ubi unionman_ung00a znxt_zn504xg-d znxt_zn515xg-d"
+          for d in $ALL_DEVICES; do
+            sym="CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_${d}"
+            if [[ " $SELECTED_DEVICES " == *" $d "* ]]; then
+              sed -i "s/^# ${sym} is not set/${sym}=y/" .config
+            else
+              sed -i "s/^${sym}=y/# ${sym} is not set/" .config
+            fi
+          done
+
           make defconfig
 
           echo "==== 目标机型 ===="
