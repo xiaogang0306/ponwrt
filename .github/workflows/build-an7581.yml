@@ -123,7 +123,7 @@ jobs:
                -name "config.buildinfo" -o \
                -name "feeds.buildinfo" -o \
                -name "profiles.json" \
-            ) -exec cp -f {} out/ \;
+            \) -exec cp -f {} out/ \;
 
           # 140G-MD 与 040G-MD 共用同一镜像，保留别名副本
           shopt -s nullglob
